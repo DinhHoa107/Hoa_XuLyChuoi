@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Search Engine - AI Powered</title>
+    <style>
+        /* --- Cấu hình chung --- */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 50px 20px;
+            background-color: #f9f9f9;
+            position: relative; /* Để căn chỉnh nút Dạy học */
+        }
+
+        /* --- Khu vực Dạy học (Góc phải) --- */
+        .teach-box {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            text-align: right;
+            width: 250px;
+        }
+        .teach-box h3 { margin: 0 0 10px 0; font-size: 14px; color: #555; }
+        .teach-input {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 5px;
+            box-sizing: border-box; /* Để padding không làm vỡ layout */
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .btn-teach {
+            background-color: #34a853; /* Màu xanh lá */
+            color: white;
+            padding: 8px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            font-weight: bold;
+        }
+        .btn-teach:hover { background-color: #2c8e46; }
+        .learn-status { margin-top: 8px; font-size: 12px; color: #666; font-style: italic; }
+
+        /* --- Khu vực Tìm kiếm (Giữa) --- */
+        .search-container { text-align: center; margin-top: 60px; margin-bottom: 40px; }
+        .logo { font-size: 40px; font-weight: bold; margin-bottom: 20px; display: block; }
+
+        .search-box { display: flex; justify-content: center; align-items: center; }
+        .search-input {
+            width: 70%;
+            padding: 15px;
+            border: 1px solid #dfe1e5;
+            border-radius: 24px;
+            font-size: 16px;
+            outline: none;
+            box-shadow: 0 1px 6px rgba(32,33,36,.28);
+            transition: all 0.2s;
+        }
+        .search-input:focus { box-shadow: 0 1px 6px rgba(32,33,36,.5); }
+        .btn-search {
+            padding: 15px 30px;
+            border: none;
+            background: #4285f4; /* Màu xanh dương */
+            color: white;
+            border-radius: 24px;
+            font-size: 16px;
+            cursor: pointer;
+            margin-left: 10px;
+            font-weight: bold;
+        }
+        .btn-search:hover { background: #357ae8; }
+
+        /* --- Kết quả tìm kiếm --- */
+        .result-item {
+            background: white;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+            border-left: 4px solid #4285f4;
+        }
+        .result-item:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .doc-id { color: #006621; font-size: 13px; margin-bottom: 5px; font-weight: 600; }
+        .snippet { color: #3c4043; line-height: 1.6; }
+
+        /* Highlight từ khóa */
+        .highlight { background-color: #fff3cd; color: #202124; font-weight: bold; padding: 0 2px; border-radius: 2px; }
+        .stats { color: #70757a; font-size: 13px; margin-bottom: 20px; text-align: left; padding-left: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="teach-box">
+        <h3> xử lý chuỗi mới</h3>
+        <input type="text" id="learn-topic" class="teach-input" placeholder="Nhập chủ đề (vd: Sơn Tùng M-TP)" onkeypress="handleEnterTeach(event)">
+        <button onclick="teachAI()" class="btn-teach" id="btn-teach">Xử lý ngay</button>
+        <div id="learn-status" class="learn-status">Sẵn sàng học...</div>
+    </div>
+
+    <div class="search-container">
+        <span class="logo">
+            <span style="color: #4285f4;">Search</span>
+            <span style="color:#ea4335">E</span><span style="color:#fbbc05">n</span><span style="color:#4285f4">g</span><span style="color:#34a853">i</span><span style="color:#ea4335">n</span><span style="color:#fbbc05">e</span>
+        </span>
+
+        <div class="search-box">
+            <input type="text" id="query" class="search-input" placeholder="Nhập từ khóa tìm kiếm..." onkeypress="handleEnterSearch(event)">
+            <button onclick="doSearch()" class="btn-search">Tìm kiếm</button>
+        </div>
+    </div>
+
+    <div id="stats" class="stats"></div>
+    <div id="results"></div>
+
+    <script>
+        // Xử lý phím Enter
+        function handleEnterSearch(e) { if(e.key === 'Enter') doSearch(); }
+        function handleEnterTeach(e) { if(e.key === 'Enter') teachAI(); }
+
+        // --- HÀM TÌM KIẾM ---
+        async function doSearch() {
+            const query = document.getElementById('query').value;
+            if (!query) return;
+
+            const resultsDiv = document.getElementById('results');
+            const statsDiv = document.getElementById('stats');
+
+            // Hiệu ứng đang tải
+            statsDiv.innerText = "Đang tìm kiếm...";
+
+            try {
+                const start = performance.now();
+                const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                const data = await res.json();
+                const end = performance.now();
+                const timeTaken = ((end - start) / 1000).toFixed(4);
+
+                resultsDiv.innerHTML = '';
+                statsDiv.innerText = `Tìm thấy ${data.length} kết quả (${timeTaken} giây)`;
+
+                if (data.length === 0) {
+                    resultsDiv.innerHTML = '<p style="text-align:center; color:#777; margin-top:20px;">Không tìm thấy kết quả nào phù hợp.</p>';
+                    return;
+                }
+
+                data.forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = 'result-item';
+                    div.innerHTML = `
+                        <div class="doc-id">Document ID: ${item.id} &bull; Score: ${item.score}</div>
+                        <div class="snippet">${item.snippet}</div>
+                    `;
+                    resultsDiv.appendChild(div);
+                });
+            } catch (error) {
+                statsDiv.innerText = "Lỗi kết nối server!";
+                console.error(error);
+            }
+        }
+
+        // --- HÀM DẠY AI (CRAWL WIKI) ---
+        async function teachAI() {
+            const topicInput = document.getElementById('learn-topic');
+            const topic = topicInput.value;
+            const statusDiv = document.getElementById('learn-status');
+            const btnTeach = document.getElementById('btn-teach');
+
+            if (!topic) {
+                alert("Bạn chưa nhập chủ đề muốn học!");
+                return;
+            }
+
+            // UI Loading state
+            statusDiv.innerText = "⏳ Đang đọc Wikipedia...";
+            statusDiv.style.color = "#d93025"; // Màu đỏ nhẹ cảnh báo chờ
+            btnTeach.disabled = true;
+            btnTeach.innerText = "Đang học...";
+            btnTeach.style.backgroundColor = "#ccc";
+
+            try {
+                const res = await fetch('/api/learn', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({topic: topic})
+                });
+
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    statusDiv.innerHTML = "✅ " + data.message;
+                    statusDiv.style.color = "#188038"; // Màu xanh thành công
+                    topicInput.value = ''; // Xóa ô nhập
+                } else {
+                    statusDiv.innerText = "❌ " + data.error;
+                    statusDiv.style.color = "#d93025";
+                }
+            } catch (e) {
+                statusDiv.innerText = "❌ Lỗi kết nối!";
+                statusDiv.style.color = "#d93025";
+            } finally {
+                // Reset nút bấm
+                btnTeach.disabled = false;
+                btnTeach.innerText = "Dạy ngay";
+                btnTeach.style.backgroundColor = "#34a853";
+            }
+        }
+    </script>
+</body>
+</html>
